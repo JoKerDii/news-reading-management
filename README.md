@@ -8,7 +8,7 @@ This project builds a static newsletter archive website that displays curated co
 
 - collect newsletter-style content from source markdown files
 - organize content into monthly archives
-- render a polished web page with sections, filters, and article cards
+- render every article on one dated timeline, with section filters, search, and paging
 - work without a backend or database
 - be rebuilt locally from source files into a single static HTML file
 
@@ -137,38 +137,51 @@ The build script extracts the title, source, date, URL, and summary fields from 
 
 ### 4.1 Design goals
 
-The site is designed to feel like a polished editorial dashboard:
+The site is designed to read like a blog archive page, matching the Hexo
+NexT.Muse theme used on https://jokerdii.github.io/di-blog/archives/:
 
-- clean, modern cards for individual articles
-- a sectioned layout for different content categories
-- top-level controls for month selection and keyword search
-- visually distinct sections with icons and colors
-- responsive behavior that works on a desktop browser
+- one continuous vertical timeline rather than a grid of cards
+- plain typography in Lato, with no panels, shadows, or rounded corners
+- black, white, and grey only, with no per-section accent colours
+- a light and a dark presentation that follow the operating system setting
+- a layout that works from phone width up to desktop
 
 ### 4.2 Visual structure
 
 The page includes:
 
-- a header with the site title and controls
-- a top navigation bar for content sections
-- a main content area with grouped article cards
-- a footer with static branding labels
+- a black title box reading "Di's Reading Archive"
+- a row of section filter buttons, each with a live article count
+- a toolbar holding a search box, a month dropdown, and a summaries toggle
+- a status line reading "Nice! N articles in total. Keep on reading."
+- one vertical timeline, grouped under month headings, newest month first,
+  and within each month newest date first
+- a pagination bar below the timeline
+- a slide-out dark sidebar with overall totals and a month list
+- a back-to-top button and a small footer
+
+Each timeline entry is a single row: the MM-DD date, the article title (linked to
+the source when a URL exists), and the source or author in small grey type. An
+arrow at the right opens that entry's summary. Entries are separated by dashed
+rules with a dot on the timeline, not by card borders.
 
 ### 4.3 Styling conventions
 
-The design uses CSS variables for a consistent theme.
+Styles come from a small set of CSS custom properties that mirror the NexT.Muse
+palette. Each is declared with the CSS light-dark() function, and the document
+sets color-scheme: light dark, so one token serves both themes:
 
-Core style values include:
+- --bg, --ink, --strong, --soft : page background and text
+- --dot, --rule, --hair, --bar : timeline dots, dashed rules, hairlines
+- --badge, --badge-ink : the small count badges
 
-- background color
-- panel color
-- text color
-- muted text color
-- border color
-- accent color
-- border radius
+The theme follows the operating system setting on its own. Setting a
+data-theme="light" or data-theme="dark" attribute on the root element forces one
+of the two, which is useful when checking both.
 
-The page uses a light editorial design with white cards, subtle shadows, rounded corners, and colored section accents.
+The page has no section colours or icons. Lato and the Font Awesome icons load
+from CDNs; with no network the page still works, falling back to a system
+sans-serif with the icon glyphs absent.
 
 ---
 
@@ -220,6 +233,8 @@ The generated site uses three main constants in the browser script:
 - SOURCES
   - list of section definitions
   - each entry includes id, title, icon, color, sub
+  - the current page uses only id and title; icon, color, and sub are still
+    produced by the build scripts but are not displayed
 
 - EMBEDDED
   - nested object of month -> section -> article list
@@ -229,11 +244,13 @@ The generated site uses three main constants in the browser script:
 
 Once index.html is loaded in the browser, JavaScript:
 
-- reads the embedded dataset
-- populates the month dropdown
-- renders section tabs
-- renders article cards for the currently selected month
-- supports search filtering
+- reads the embedded dataset and flattens it into a single list of articles
+- sorts that list newest first, across all months
+- populates the month dropdown and the sidebar month list
+- renders the section filter buttons with their counts
+- renders one page of 40 timeline entries
+- applies the search text, the section filter, and the month filter together
+- opens and closes summaries on request
 
 No server-side rendering is required.
 
@@ -296,9 +313,9 @@ The parser uses regular expressions and markdown structure to identify these val
 
 ### 7.2 Summary handling
 
-The parser captures the summary from the markdown text following the summary marker. This is important because the website displays the summary under each card.
+The parser captures the summary from the markdown text following the summary marker. This is important because the website displays the summary under its timeline entry when the entry is opened.
 
-If the summary text is missing or formatted oddly, the card may show little or no summary text, so content authors should follow the format carefully.
+If the summary text is missing or formatted oddly, the entry may show little or no summary text, so content authors should follow the format carefully.
 
 ### 7.3 Section mapping
 
@@ -357,29 +374,55 @@ When authoring new markdown files:
 
 ### 9.1 Month selection
 
-The dropdown at the top of the page lets users switch between available months. The list comes from the folders discovered in newsletter-sources/.
+A month can be chosen in two places: the dropdown in the toolbar and the month
+list in the sidebar. The two stay in step. The default, "All months", shows every
+month in one timeline, newest first. The list comes from the folders discovered
+in newsletter-sources/.
 
 ### 9.2 Search filter
 
-The search box filters article cards across the current month.
+The search box filters across every month, not only the selected one. It matches
+the title, source, tag, and summary fields, ignoring case, and runs shortly after
+typing stops.
 
-It searches the title, summary, source, and tag fields.
+### 9.3 Section filters
 
-### 9.3 Section tabs
+Each section button filters the timeline to that section, and "All" clears the
+filter. The badge on a button shows how many articles that section holds under
+the active search and month, so a section with no matches reads 0. The sidebar
+month counts behave the same way with respect to the active search and section.
 
-Each section tab links to a section on the page. It shows the number of visible articles for that section.
+Search, section, and month combine: setting all three narrows the timeline to the
+articles that satisfy every one of them.
 
-### 9.4 Article cards
+### 9.4 Timeline entries
 
-Each card displays:
+Each entry displays:
 
-- title
-- source
-- date
-- summary
-- optional tag
+- the date as MM-DD; issue-dated pieces such as "November-December 2026" show an
+  abbreviated form and sort to the end of their month
+- the title, linked to the article URL in a new tab when one exists
+- the source or author, and the tag when present, in small grey type
 
-The title is clickable and opens the article URL in a new tab if a URL exists.
+Summaries are hidden by default. The arrow at the right of an entry opens that
+one summary; the "Show summaries" button in the toolbar opens them all and
+becomes "Hide summaries". That choice is remembered in the browser's local
+storage between visits.
+
+### 9.5 Paging
+
+The timeline shows 40 articles per page. The pagination bar lists the first page,
+the current page with its neighbours, and the last page, plus previous and next
+arrows, and is hidden when everything fits on one page. Changing the search, the
+section, or the month returns to page 1.
+
+### 9.6 Sidebar and back to top
+
+The button at the lower left opens a dark sidebar holding the total article,
+section, and month counts, and the full month list. On a wide screen the page
+content shifts right so nothing is covered; on a narrow one the sidebar overlays
+the page and closes when the page behind it is tapped. Escape also closes it. A
+back-to-top button appears once the page is scrolled down.
 
 ---
 
@@ -448,7 +491,7 @@ When making changes, use the following workflow:
 2. If needed, update template.html or the build logic in build.js/build.py
 3. Rebuild the site with the appropriate script
 4. Open index.html in a browser
-5. Verify the month dropdown, sections, cards, and summaries
+5. Verify the timeline, the section and month filters, search, paging, and summaries
 
 ---
 
